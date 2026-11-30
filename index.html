@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Rotta del team</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-title" content="Rotta GRN">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icona.png">
+<link rel="icon" href="icona.png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --rosso:#D1523A; --piperno:#4A4A48; --fondo:#F7F4EF; --carta:#fff; --verde:#3E8E5E; --giallo:#D9A12B; --linea:#E4DED5; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:var(--fondo); color:var(--piperno); font-size:17px; }
+  header { background:var(--rosso); color:#fff; padding:18px 16px 14px; }
+  header h1 { margin:0; font-size:22px; font-weight:600; }
+  header p { margin:6px 0 0; font-size:16px; opacity:.95; }
+  main { padding:12px 16px 40px; max-width:640px; margin:0 auto; }
+  .riquadro { background:var(--carta); border:1px solid var(--linea); border-radius:14px; padding:14px; margin:12px 0; }
+  .barra { height:14px; background:#EEE9E1; border-radius:8px; overflow:hidden; margin:8px 0 4px; }
+  .barra div { height:100%; background:var(--verde); transition:width .6s; }
+  h2 { font-size:18px; margin:18px 0 6px; }
+  .att { border-left:6px solid var(--giallo); }
+  .att.rossa { border-left-color:var(--rosso); } .att.verde { border-left-color:var(--verde); }
+  .att.scaduta { background:#FBECE8; }
+  .att h3 { margin:0 0 4px; font-size:17px; }
+  .att .ris { font-size:15px; margin:0 0 6px; }
+  .att .scad { font-size:14px; }
+  .scaduta .scad { color:var(--rosso); font-weight:600; }
+  .tasti { display:flex; gap:8px; margin-top:10px; }
+  button { font-size:16px; border-radius:10px; border:0; padding:11px 14px; cursor:pointer; }
+  .fatta { background:var(--verde); color:#fff; flex:1; }
+  .blocca { background:#EEE9E1; color:var(--piperno); }
+  .bloccata-nota { font-size:14px; color:var(--rosso); margin-top:6px; }
+  .medaglie { display:flex; gap:10px; flex-wrap:wrap; }
+  .med { text-align:center; font-size:13px; width:70px; }
+  .med span { font-size:30px; display:block; }
+  .vuota { opacity:.35; }
+  .schede { display:flex; gap:8px; margin:10px 0; flex-wrap:wrap; }
+  .schede button { background:#EEE9E1; } .schede button.attiva { background:var(--piperno); color:#fff; }
+  #festa { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.35); z-index:9; }
+  #festa div { background:#fff; border-radius:16px; padding:26px 22px; text-align:center; font-size:20px; max-width:300px; }
+  #festa span { font-size:48px; display:block; }
+  .piccolo { font-size:14px; opacity:.8; }
+  .fatte li { margin:4px 0; font-size:15px; }
+  .modulo label { display:block; font-size:14px; margin:10px 0 4px; }
+  .modulo select, .modulo input { width:100%; font-size:16px; border:1px solid var(--linea); border-radius:10px; padding:9px; background:#fff; font-family:inherit; }
+  .modulo textarea { width:100%; font-size:16px; border:1px solid var(--linea); border-radius:10px; padding:8px; font-family:inherit; }
+</style>
+</head>
+<body>
+<header><h1 id="titolo">Rotta del team</h1><p id="spinta">Un momento…</p></header>
+<main>
+  <div id="schede" class="schede"></div>
+  <div id="contenuto"></div>
+</main>
+<div id="festa"><div><span>🎉</span><b id="festaTesto">Fatta!</b></div></div>
+<script>
+  var API = 'https://script.google.com/macros/s/AKfycbwM8vQy-SLAkSWjRfWN1AY1MW2Ie_UdokJ-Fueo_BvHjpNiSV9i4mb5rBgbyG39t6gJLg/exec';
+  var Q = new URLSearchParams(location.search);
+  var NOME = Q.get('p') || '', CHIAVE = Q.get('k') || '';
+  function chiama(par) {
+    par.p = NOME; par.k = CHIAVE;
+    var u = API + '?' + Object.keys(par).map(function (x) { return x + '=' + encodeURIComponent(par[x] == null ? '' : par[x]); }).join('&');
+    return fetch(u, { credentials: 'omit', redirect: 'follow' }).then(function (r) { return r.json(); })
+      .then(function (d) { if (d.errore) throw new Error(d.errore); mostra(d); }).catch(errore);
+  }
+  var DATI = null, VISTA = NOME;
+  var ICONE = { oro:'🥇', argento:'🥈', bronzo:'🥉' };
+
+  function esc(s) { return String(s || '').replace(/[&<>"]/g, function (c) { return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
+  function dataIt(s) { if (!s) return 'senza scadenza'; var p = s.split('-'); var g = ['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','sabato'][new Date(+p[0], p[1]-1, +p[2]).getDay()]; return g + ' ' + (+p[2]) + '/' + (+p[1]); }
+
+  function carica() { if (!NOME || !CHIAVE) { errore({ message: 'apri il tuo link personale' }); return; } chiama({ api: 'dati' }); }
+  function errore(e) { document.getElementById('spinta').textContent = 'Qualcosa non va: ' + (e && e.message || e) + '. Riprova tra poco.'; }
+
+  function mostra(d) {
+    DATI = d;
+    document.getElementById('titolo').textContent = 'Rotta di ' + d.io.nome; document.title = 'Rotta di ' + d.io.nome;
+    var sch = document.getElementById('schede');
+    if (d.altri.length) {
+      var nomi = [d.io.nome].concat(d.altri.map(function (a) { return a.nome; }));
+      sch.innerHTML = nomi.map(function (n) { return '<button class="' + (n === VISTA ? 'attiva' : '') + '" onclick="VISTA=\'' + n + '\';mostra(DATI)">' + (n === d.io.nome ? 'Le mie' : esc(n)) + '</button>'; }).join('');
+    }
+    var p = VISTA === d.io.nome ? d.io : d.altri.filter(function (a) { return a.nome === VISTA; })[0];
+    var mia = p === d.io;
+    var s = p.settimana, manca = s.totale - s.fatte;
+    var spinta;
+    if (!s.totale) spinta = 'Questa settimana non ci sono attività con scadenza.';
+    else if (manca === 0) spinta = s.scadute ? 'Tutte chiuse! ' + ICONE[s.medaglia || 'bronzo'] : 'Settimana d\'oro! 🥇 Brava.';
+    else {
+      var prossima = p.aperte.filter(function (a) { return a.stato !== 'bloccata'; })[0];
+      spinta = (mia ? 'Ancora ' + manca + (manca === 1 ? ' e la settimana è chiusa.' : ' per chiudere la settimana.') : VISTA + ': ancora ' + manca + ' questa settimana.') +
+               (prossima ? ' Prossima: ' + prossima.attivita + '.' : '');
+    }
+    document.getElementById('spinta').textContent = spinta;
+
+    var h = '';
+    h += '<div class="riquadro"><b>Traguardo della settimana</b><div class="barra"><div style="width:' + s.pct + '%"></div></div>' +
+         '<div class="piccolo">' + s.fatte + ' fatte su ' + s.totale + (s.medaglia ? ' · medaglia ' + ICONE[s.medaglia] : '') +
+         (s.scadute ? ' · ' + s.scadute + ' scadute' : '') + '</div></div>';
+
+    var aperte = p.aperte;
+    h += '<h2>Da fare</h2>';
+    if (!aperte.length) h += '<div class="riquadro">Niente da fare: tutto chiuso. 👏</div>';
+    aperte.forEach(function (a) {
+      h += '<div class="riquadro att ' + esc(a.colore) + (a.scaduta ? ' scaduta' : '') + '">' +
+           '<h3>' + esc(a.attivita) + '</h3>' + (a.risultato ? '<p class="ris">Chiusa quando: ' + esc(a.risultato) + '</p>' : '') +
+           '<div class="scad">' + (a.scaduta ? 'Scaduta ' : (a.oggi ? 'Oggi · ' : 'Entro ')) + dataIt(a.scadenza) + '</div>' +
+           (a.stato === 'bloccata' ? '<div class="bloccata-nota">Bloccata: ' + esc(a.motivo) + '</div>' : '') +
+           (APERTO && APERTO.id === a.id ?
+             '<div class="modulo"><label>' + (APERTO.tipo === 'fatta' ? 'Prova, se vuoi (per esempio: «mandata la mail alle 10»)' : 'Cosa la blocca? Una riga: lo vede chi ti può aiutare') + '</label>' +
+             '<textarea id="testo" rows="2"></textarea><div class="tasti">' +
+             '<button class="fatta" onclick="conferma()">' + (APERTO.tipo === 'fatta' ? 'Conferma: fatta' : 'Conferma: bloccata') + '</button>' +
+             '<button class="blocca" onclick="APERTO=null;mostra(DATI)">Annulla</button></div></div>'
+           : '<div class="tasti"><button class="fatta" onclick="apri(\'' + esc(a.id) + '\',\'fatta\')">Fatta</button>' +
+             '<button class="blocca" onclick="apri(\'' + esc(a.id) + '\',\'bloccata\')">Bloccata</button></div>') + '</div>';
+    });
+
+    if (p.fatteSett.length) {
+      h += '<h2>Fatte questa settimana</h2><div class="riquadro"><ul class="fatte">' +
+           p.fatteSett.map(function (f) { return '<li>✓ ' + esc(f.attivita) + '</li>'; }).join('') + '</ul></div>';
+    }
+
+    h += '<h2>Nuova attività</h2><div class="riquadro modulo">' +
+         (NUOVA ? (DATI.posso.length > 1 ? '<label>Per chi</label><select id="nPer">' + DATI.posso.map(function (n) { return '<option' + (n === VISTA ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select>' : '') +
+           '<label>Cosa c\'è da fare</label><textarea id="nCosa" rows="2"></textarea>' +
+           '<label>È chiusa quando…</label><textarea id="nQuando" rows="2"></textarea>' +
+           '<label>Entro quando</label><input type="date" id="nEntro">' +
+           '<label>Quanto è impegnativa</label><select id="nColore"><option value="verde">Veloce (verde)</option><option value="gialla" selected>Media (gialla)</option><option value="rossa">Impegnativa (rossa)</option></select>' +
+           '<div class="tasti"><button class="fatta" onclick="salvaNuova()">Aggiungi</button><button class="blocca" onclick="NUOVA=false;mostra(DATI)">Annulla</button></div>'
+         : '<button class="blocca" style="width:100%" onclick="NUOVA=true;mostra(DATI)">+ Aggiungi un\'attività</button>') + '</div>';
+
+    h += '<h2>Bacheca dei premi</h2><div class="riquadro"><div class="medaglie">' +
+         p.bacheca.map(function (b) { var q = b.dal.split('-'); return '<div class="med' + (b.medaglia ? '' : ' vuota') + '"><span>' + (ICONE[b.medaglia] || '○') + '</span>dal ' + (+q[2]) + '/' + (+q[1]) + '</div>'; }).join('') +
+         '<div class="med' + (p.trofeo ? '' : ' vuota') + '"><span>🏆</span>trofeo del mese</div></div>' +
+         '<p class="piccolo">Medaglia: bronzo con il ' + DATI.soglie.bronzo + '% delle attività della settimana chiuse, argento con l\'' + DATI.soglie.argento + '%, oro con tutte chiuse e nessuna scaduta. Trofeo: una medaglia ogni settimana del mese, almeno due d\'oro. Non è una gara: ognuna vede solo i suoi premi.</p></div>';
+    document.getElementById('contenuto').innerHTML = h;
+  }
+
+  var NUOVA = false;
+  function salvaNuova() {
+    var g = function (id) { var e = document.getElementById(id); return e ? e.value : ''; };
+    if (!g('nCosa').trim()) { document.getElementById('nCosa').focus(); return; }
+    var par = { api: 'nuova', per: g('nPer') || NOME, cosa: g('nCosa'), quando: g('nQuando'), entro: g('nEntro'), colore: g('nColore') };
+    NUOVA = false; document.getElementById('spinta').textContent = 'Salvo…';
+    chiama(par);
+  }
+  var APERTO = null;
+  function apri(id, tipo) { APERTO = { id: id, tipo: tipo }; mostra(DATI); var t = document.getElementById('testo'); if (t) t.focus(); }
+  function conferma() {
+    var t = (document.getElementById('testo') || {}).value || '';
+    if (APERTO.tipo === 'bloccata' && !t.trim()) { document.getElementById('testo').focus(); return; }
+    var a = APERTO; APERTO = null;
+    if (a.tipo === 'fatta') festa('Fatta! Un passo in più verso la medaglia.');
+    document.getElementById('spinta').textContent = 'Salvo…';
+    chiama({ api: 'segna', id: a.id, azione: a.tipo, testo: t });
+  }
+  function festa(testo) {
+    document.getElementById('festaTesto').textContent = testo;
+    var f = document.getElementById('festa'); f.style.display = 'flex';
+    setTimeout(function () { f.style.display = 'none'; }, 1600);
+  }
+  carica();
+</script>
+</body>
+</html>
